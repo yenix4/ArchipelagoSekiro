@@ -23,7 +23,7 @@ class GoalOption(Choice):
     Full Game: Play the entire game by breaking the Iron Code when prompted by Owl after the first invasion.
     Any of the 3 full endings will work for this.
 
-    NOTE: The choice of ending must still be selected by you in the game. So no mashing through the dialogue!
+    The dialogue for the ending will be forced to the choice you made here, so that it cannot be missed.
     """
     display_name = "Goal"
     option_full_game = 0
@@ -54,7 +54,9 @@ class VeryEarlyHirata(Toggle):
 class AdditionalRegionLocks(DefaultOnToggle):
     """Add custom progression items and corresponding blockers to the entrances to Ashina Castle, Abandoned Dungeon,
     Senpou Temple, Ashina Depths (Poison Pool) and Sunken Valley to allow for more spheres and better balancing. The
-    items in question are described in the item documentation found on the GitHub. This also removes Bull skip!
+    items in question are described in the item documentation found on the GitHub.
+
+    This also removes Bull skip and prevents entering Ashina Depths from Sunken Valley Passage!
 
     This is recommended to be kept enabled.
     If you disable it, you will immediately have over half the game in logic once you have the prosthetic.
@@ -67,6 +69,8 @@ class DeathLink(Choice):
     - **Off:** Death link is disabled. (The default.)
     - **Full Death:** Death link triggers only for full deaths. (No resurrection available or falling death).
     - **Any Death:** Death link triggers anytime you hit 0 HP. (Warning: Usage can lead to angry cooperators!)
+
+    NOTE: This setting cannot be changed after generation / during playing, so be mindful of your choice!
     """
     display_name = "Death Link"
     option_off = 0
@@ -181,17 +185,17 @@ class ScaleEnemiesOption(DefaultOnToggle):
 class RandomEnemyPresetOption(OptionDict):
     """The YAML preset for the static enemy randomizer.
 
-    See the static randomizer documentation in `randomizerAP\\presets\\README.txt` for details.
+    The documentation for this is available in the discord / on the GitHub or in the presets folder under README.txt
     Include this as nested YAML. For example:
 
     .. code-block:: YAML
 
       random_enemy_preset:
-        RemoveSource: Demon of Hatred; Corrupted monk
+        RemoveSource: Demon of Hatred; Corrupted Monk
         DontRandomize: Shichimen Warrior
 
-    Full presets such as Ashina Zoo or Nightmare Mode have been built into the client for ease of use. Simply use the
-    `Randomizer options` to select your desired preset before first connecting to a multiworld.
+    Full presets such as Ashina Zoo or Nightmare Mode have been built into the client for ease of use. Simply select the
+    desired preset via the dedicated dropdown in the client prior to first connecting to a multiworld.
 
     This is ignored unless the option "Enemy Randomizer" is enabled.
     """
@@ -210,13 +214,36 @@ class RandomEnemyPresetOption(OptionDict):
 
 ## Item & Location
 
+class TrapDifficulty(Choice):
+    """Add various traps to replace some of the filler items, because Sekiro is too easy, right?
+
+    This is off by default, so it is your own fault if you turn this on!
+
+    If you choose to enable this, you have various difficulty levels to choose from.
+    Lower difficulties will have fewer, less invasive traps. Higher difficulties will have more traps that will cause
+    you increasing levels of problems.
+    The traps are dynamically determined by replacing a percentage amount of your filler items.
+
+    Trap effects can last from just a moment up to a minute.
+
+    NOTE: Using a large amount of exclusions with do_not_randomize will result in very few traps, as you remove most of
+    the filler that is normally replaced with traps.
+
+    """
+    display_name = "Trap Difficulty"
+    option_no_traps = 0
+    option_easy = 1
+    option_medium = 2
+    option_hard = 3
+    default = 0
+
 class Carpsanity(Toggle):
     """Add Treasure Carp drops into the item pool"""
     display_name = "Carpsanity"
 
 class SekiroExcludeLocations(ExcludeLocations):
     """Prevent these locations from having an important item."""
-    default = frozenset({"Hidden", "Headless"})
+    default = frozenset({"Hidden", "Headless", "Drops"})
 
 
 class ExcludedLocationBehaviorOption(Choice):
@@ -288,6 +315,7 @@ class SekiroOptions(PerGameCommonOptions):
 
     # Item & Location
     carpsanity: Carpsanity
+    trap_difficulty: TrapDifficulty
     exclude_locations: SekiroExcludeLocations
     excluded_location_behavior: ExcludedLocationBehaviorOption
     missable_location_behavior: MissableLocationBehaviorOption
@@ -312,6 +340,7 @@ option_groups = [
     ]),
     OptionGroup("Item & Location Options", [
         Carpsanity,
+        TrapDifficulty,
         SekiroExcludeLocations,
         ExcludedLocationBehaviorOption,
         MissableLocationBehaviorOption,

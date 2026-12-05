@@ -27,6 +27,7 @@ once:
 * **Upgrade:** Non-unique upgrade materials to upgrade prosthetic tools.
 * **Miscellaneous:** Generic stackable items such as sugars, coin purses, 
   mibu balloons, resistance buffs and so on.
+* **Traps:** "Custom items with mostly negative impact on your gameplay."
 
 ## Custom Items
 

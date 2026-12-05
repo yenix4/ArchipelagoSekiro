@@ -19,7 +19,7 @@ class SekiroItemCategory(IntEnum):
     SCALES = 6
     UNIQUE = 7
     UPGRADE = 8
-
+    TRAPS = 9
 
 @dataclass
 class SekiroItemData:
@@ -57,12 +57,21 @@ class SekiroItemData:
     skip: bool = False
     """Whether to omit this item from randomization and replace it with filler or unique items."""
 
+    trap_difficulty: str | None = None
+    """Delimits the difficulty of a trap item."""
+
+    trap_weight: float | None = None
+    """Delimits trap weightings, where applicable."""
+
+    trap_max_count: int | None = None
+    """Delimits the max amount of a trap item in a seed."""
+
     @property
     def unique(self):
         """Whether this item should be unique, appearing only once in the randomizer."""
         return self.category not in {
             SekiroItemCategory.MISC, SekiroItemCategory.SCALES, SekiroItemCategory.UPGRADE,
-            SekiroItemCategory.GOURD_SEEDS, SekiroItemCategory.PRAYER_BEADS,
+            SekiroItemCategory.GOURD_SEEDS, SekiroItemCategory.PRAYER_BEADS, SekiroItemCategory.TRAPS,
         }
 
     def __post_init__(self):
@@ -86,6 +95,7 @@ class SekiroItemData:
                          SekiroItemCategory.SCALES: "Treasure Carp Scales",
                          SekiroItemCategory.UPGRADE: "Upgrade",
                          SekiroItemCategory.GOURD_SEEDS: "Gourd Seeds",
+                         SekiroItemCategory.TRAPS: "Traps",
                      }[self.category])
         return names
 
@@ -99,7 +109,7 @@ class SekiroItemData:
                 name = f"{self.base_name} x{count}",
                 base_name = self.base_name,
                 count = count,
-                filler = False, # Don't count multiples as filler by default
+                filler = True,
             )
 
 class SekiroItem(Item):
@@ -124,8 +134,14 @@ class SekiroItem(Item):
 
 _all_items = [
     # Treasure Carp Scales
-    *SekiroItemData("Treasure Carp Scale", 0x40002710, SekiroItemCategory.SCALES,
-                    classification = ItemClassification.progression_deprioritized_skip_balancing).counts([3, 5]),
+    SekiroItemData("Treasure Carp Scale", 0x40002710, SekiroItemCategory.SCALES,
+                   classification = ItemClassification.progression_deprioritized_skip_balancing),
+    SekiroItemData("Treasure Carp Scale x2", 0x40002711, SekiroItemCategory.SCALES,
+                   classification=ItemClassification.progression_deprioritized_skip_balancing),
+    SekiroItemData("Treasure Carp Scale x3", 0x40002710, SekiroItemCategory.SCALES,
+                   classification=ItemClassification.progression_deprioritized_skip_balancing, count = 3),
+    SekiroItemData("Treasure Carp Scale x5", 0x40002710, SekiroItemCategory.SCALES,
+                   classification=ItemClassification.progression_deprioritized_skip_balancing, count = 5),
 
     # Esoteric Texts
     SekiroItemData("Shinobi Esoteric Text", 0x40000B68, SekiroItemCategory.ESOTERIC_TEXTS,
@@ -153,7 +169,7 @@ _all_items = [
     SekiroItemData("Aromatic Branch", 0x400009C6, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
     SekiroItemData("Mortal Blade", 0x40000960, SekiroItemCategory.UNIQUE,
-                   classification=ItemClassification.progression),
+                   classification = ItemClassification.progression),
 
     # Memories
     SekiroItemData("Memory: Gyoubu Oniwa", 0x40001450, SekiroItemCategory.MEMORIES,
@@ -190,8 +206,8 @@ _all_items = [
     SekiroItemData("Heavy Coin Purse", 0x40000E78, SekiroItemCategory.MISC),
     SekiroItemData("Bulging Coin Purse", 0x40000E7C, SekiroItemCategory.MISC),
     *SekiroItemData("Pellet", 0x40000BCC, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
-    SekiroItemData("Divine Grass", 0x40000BE0, SekiroItemCategory.MISC),
-    *SekiroItemData("Red Lump", 0x40000BEA, SekiroItemCategory.MISC).counts([2]),
+    SekiroItemData("Divine Grass", 0x40000BE0, SekiroItemCategory.MISC, filler =True),
+    *SekiroItemData("Red Lump", 0x40000BEA, SekiroItemCategory.MISC, filler = True).counts([2]),
     SekiroItemData("Sweet Rice Ball x2", 0x40000BF4, SekiroItemCategory.MISC, count = 2),
     SekiroItemData("Persimmon", 0x40000BFE, SekiroItemCategory.MISC,
                    classification = ItemClassification.progression_deprioritized),
@@ -201,22 +217,31 @@ _all_items = [
     *SekiroItemData("Antidote Powder", 0x40000C80, SekiroItemCategory.MISC, filler = True).counts([2]),
     *SekiroItemData("Dousing Powder", 0x40000C8A, SekiroItemCategory.MISC, filler = True).counts([2]),
     *SekiroItemData("Ministry Dousing Powder", 0x40000C8B, SekiroItemCategory.MISC, filler = True).counts([2]),
-    *SekiroItemData("Pacifying Agent", 0x40000C94, SekiroItemCategory.MISC).counts([2, 3, 5]),
+    *SekiroItemData("Pacifying Agent", 0x40000C94, SekiroItemCategory.MISC, filler = True).counts([2, 3, 5]),
     *SekiroItemData("Eel Liver", 0x40000C9E, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
     *SekiroItemData("Contact Medicine", 0x40000CB2, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
     *SekiroItemData("Bite Down", 0x40000CDA, SekiroItemCategory.MISC, filler = True).counts([2]),
-    *SekiroItemData("Ako's Sugar", 0x40000D48, SekiroItemCategory.MISC).counts([2, 3]),
-    *SekiroItemData("Yashariku's Sugar", 0x40000D52, SekiroItemCategory.MISC).counts([2, 3]),
+    SekiroItemData("Ako's Sugar", 0x40000D48, SekiroItemCategory.MISC, filler = True),
+    SekiroItemData("Ako's Sugar x2", 0x40000D48, SekiroItemCategory.MISC, count = 2),
+    SekiroItemData("Ako's Sugar x3", 0x40000D48, SekiroItemCategory.MISC, count = 3),
+    SekiroItemData("Yashariku's Sugar", 0x40000D52, SekiroItemCategory.MISC, filler = True),
+    SekiroItemData("Yashariku's Sugar x2", 0x40000D52, SekiroItemCategory.MISC, count = 2),
+    SekiroItemData("Yashariku's Sugar x3", 0x40000D52, SekiroItemCategory.MISC, count = 3),
     *SekiroItemData("Ungo's Sugar", 0x40000D5C, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
     *SekiroItemData("Gokan's Sugar", 0x40000D66, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
-    *SekiroItemData("Gachiin's Sugar", 0x40000D70, SekiroItemCategory.MISC).counts([2, 3]),
-    *SekiroItemData("Divine Confetti", 0x40000D7A, SekiroItemCategory.MISC).counts([2]),
-    *SekiroItemData("Divine Confetti", 0x40000D7A, SekiroItemCategory.MISC,
-                    classification=ItemClassification.useful).counts([3, 5]),
+    *SekiroItemData("Gachiin's Sugar", 0x40000D70, SekiroItemCategory.MISC, filler = True).counts([2]),
+    SekiroItemData("Gachiin's Sugar x3", 0x40000D70, SekiroItemCategory.MISC, count = 3),
+    SekiroItemData("Divine Confetti", 0x40000D7A, SekiroItemCategory.MISC, filler = True),
+    SekiroItemData("Divine Confetti x2", 0x40000D7A, SekiroItemCategory.MISC, count = 2),
+    SekiroItemData("Divine Confetti x3", 0x40000D7A, SekiroItemCategory.MISC, count = 3),
+    SekiroItemData("Divine Confetti x5", 0x40000D7A, SekiroItemCategory.MISC, count = 5,
+                   classification = ItemClassification.useful),
     *SekiroItemData("Ceramic Shard", 0x40000DAC, SekiroItemCategory.MISC, filler = True).counts([2, 3, 4]),
     *SekiroItemData("Fistful of Ash", 0x40000DB6, SekiroItemCategory.MISC, filler = True).counts([2, 3, 5]),
     *SekiroItemData("Oil", 0x40000DC0, SekiroItemCategory.MISC, filler = True).counts([2, 3, 5]),
-    *SekiroItemData("Snap Seed", 0x40000DCA, SekiroItemCategory.MISC, filler = True).counts([2, 3, 5]),
+    *SekiroItemData("Snap Seed", 0x40000DCA, SekiroItemCategory.MISC, filler = True).counts([2]),
+    SekiroItemData("Snap Seed x3", 0x40000DCA, SekiroItemCategory.MISC, count = 3),
+    SekiroItemData("Snap Seed x5", 0x40000DCA, SekiroItemCategory.MISC, count = 5),
     *SekiroItemData("Mibu Balloon of Wealth", 0x40000E10, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
     *SekiroItemData("Mibu Balloon of Soul", 0x40000E1A, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
     *SekiroItemData("Mibu Possession Balloon", 0x40000E24, SekiroItemCategory.MISC, filler = True).counts([2, 3]),
@@ -233,7 +258,7 @@ _all_items = [
     # Skills
     SekiroItemData("Bloodsmoke Ninjutsu", 0x40000834, SekiroItemCategory.SKILLS),
     SekiroItemData("Puppeteer Ninjutsu", 0x4000083E, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.progression),
+                   classification = ItemClassification.progression),
     SekiroItemData("Bestowal Ninjutsu", 0x40000848, SekiroItemCategory.SKILLS),
     # Weapon ID for Mibu: 0x000A6040, this may need changing in the static rando down the line
     # as it sometimes errors with either ID used (especially in shops).
@@ -260,7 +285,7 @@ _all_items = [
     SekiroItemData("Mechanical Barrel", 0x40000B5E, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.useful),
     SekiroItemData("Sweet Rice Ball", 0x40000BF5, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Taro Persimmon", 0x40000BFF, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Taro Persimmon", 0x40000BFF, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Green Mossy Gourd", 0x40000CE4, SekiroItemCategory.UNIQUE),
     SekiroItemData("Withered Red Gourd", 0x40000CEE, SekiroItemCategory.UNIQUE),
     SekiroItemData("Mottled Purple Gourd", 0x40000CF8, SekiroItemCategory.UNIQUE),
@@ -270,13 +295,17 @@ _all_items = [
     SekiroItemData("Gokan's Spiritfall", 0x40000D34, SekiroItemCategory.UNIQUE),
     SekiroItemData("Gachiin's Spiritfall", 0x40000D3E, SekiroItemCategory.UNIQUE),
     SekiroItemData("Five-color Rice", 0x40000DFC, SekiroItemCategory.UNIQUE, skip = True),
-    SekiroItemData("Mibu Pilgrimage Balloon", 0x40000E38, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Mibu Pilgrimage Balloon", 0x40000E38, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Jinza's Jizo Statue", 0x40000E89, SekiroItemCategory.UNIQUE),
     SekiroItemData("Ceremonial Tanto", 0x40000ED8, SekiroItemCategory.UNIQUE),
     SekiroItemData("Nightjar Monocular", 0x40000F3C, SekiroItemCategory.UNIQUE, skip = True),
-    SekiroItemData("Mask Fragment: Right", 0x4000157C, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Mask Fragment: Left", 0x4000157D, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Mask Fragment: Dragon", 0x4000157E, SekiroItemCategory.UNIQUE),
+    # Useful for multiple reasons..
+    SekiroItemData("Mask Fragment: Right", 0x4000157C, SekiroItemCategory.UNIQUE,
+                   classification = ItemClassification.useful),
+    SekiroItemData("Mask Fragment: Left", 0x4000157D, SekiroItemCategory.UNIQUE,
+                   classification = ItemClassification.useful),
+    SekiroItemData("Mask Fragment: Dragon", 0x4000157E, SekiroItemCategory.UNIQUE,
+                   classification = ItemClassification.useful),
     SekiroItemData("Divine Dragon's Tears", 0x40002328, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
     SekiroItemData("Sakura Droplet", 0x40002331, SekiroItemCategory.UNIQUE,
@@ -285,11 +314,12 @@ _all_items = [
                    classification = ItemClassification.progression),
     SekiroItemData("Father's Bell Charm", 0x40002333, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
-    SekiroItemData("Ornamental Letter", 0x4000233C, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Ornamental Letter", 0x4000233C, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Red Carp Eyes", 0x4000235C, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
+    # Make this progression for headless
     SekiroItemData("Dragon's Tally Board", 0x40002364, SekiroItemCategory.UNIQUE,
-                   classification = ItemClassification.useful),
+                   classification = ItemClassification.progression),
     SekiroItemData("Promissory Note", 0x40002365, SekiroItemCategory.UNIQUE),
     SekiroItemData("Water of the Palace", 0x4000236E, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
@@ -310,31 +340,31 @@ _all_items = [
                    classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Dried Serpent Viscera", 0x400023E9, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
-    SekiroItemData("Herb Catalogue Scrap", 0x400023F0, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Dosaku's Note", 0x400023F5, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Rat Description", 0x400023F6, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Surgeon's Bloody Letter", 0x400023F7, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Surgeon's Stained Letter", 0x400023F8, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Herb Catalogue Scrap", 0x400023F0, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Dosaku's Note", 0x400023F5, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Rat Description", 0x400023F6, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Surgeon's Bloody Letter", 0x400023F7, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Surgeon's Stained Letter", 0x400023F8, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Holy Chapter: Dragon's Return", 0x400023F9, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
-    SekiroItemData("Immortal Severance Text", 0x400023FA, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Immortal Severance Scrap", 0x400023FB, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Fragrant Flower Note", 0x400023FC, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Okami's Ancient Text", 0x400023FD, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Page's Diary", 0x400023FE, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Immortal Severance Text", 0x400023FA, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Immortal Severance Scrap", 0x400023FB, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Fragrant Flower Note", 0x400023FC, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Okami's Ancient Text", 0x400023FD, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Page's Diary", 0x400023FE, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Holy Chapter: Infested", 0x400023FF, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
-    SekiroItemData("Tomoe's Note", 0x40002400, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Flame Barrel Memo", 0x40002401, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Nightjar Beacon Memo", 0x40002402, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Isshin's Letter", 0x40002403, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Rotting Prisoner's Note", 0x40002404, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Sabimaru Memo", 0x40002405, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Valley Apparitions Memo", 0x40002407, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Three-story Pagoda Memo", 0x40002409, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Academics' Red Lump", 0x40000BED, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Hidden Tooth", 0x40000CDB, SekiroItemCategory.UNIQUE),
-    SekiroItemData("Black Scroll", 0x4000240B, SekiroItemCategory.UNIQUE),
+    SekiroItemData("Tomoe's Note", 0x40002400, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Flame Barrel Memo", 0x40002401, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Nightjar Beacon Memo", 0x40002402, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Isshin's Letter", 0x40002403, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Rotting Prisoner's Note", 0x40002404, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Sabimaru Memo", 0x40002405, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Valley Apparitions Memo", 0x40002407, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Three-story Pagoda Memo", 0x40002409, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Academics' Red Lump", 0x40000BED, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Hidden Tooth", 0x40000CDB, SekiroItemCategory.UNIQUE, skip = True),
+    SekiroItemData("Black Scroll", 0x4000240B, SekiroItemCategory.UNIQUE, skip = True),
     SekiroItemData("Gatehouse Key", 0x400024BA, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
     SekiroItemData("Hidden Temple Key", 0x400024BB, SekiroItemCategory.UNIQUE,
@@ -348,7 +378,6 @@ _all_items = [
     SekiroItemData("Phantom Kunai", 0x400025E5, SekiroItemCategory.UNIQUE),
     SekiroItemData("Robert's Firecrackers", 0x400025EE, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
-    #Mark as progression if we implement it being there for Anayama
     SekiroItemData("Flame Barrel", 0x400025F8, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Pine Resin Ember", 0x400025F9, SekiroItemCategory.UNIQUE),
@@ -376,8 +405,9 @@ _all_items = [
     *SekiroItemData("Yellow Gunpowder", 0x40001838, SekiroItemCategory.UPGRADE, filler = True).counts([2, 3, 4]),
     SekiroItemData("Fulminated Mercury", 0x40001842, SekiroItemCategory.UPGRADE),
     *SekiroItemData("Lump of Fat Wax", 0x4000189C, SekiroItemCategory.UPGRADE, filler = True).counts([2, 3]),
-    *SekiroItemData("Lump of Grave Wax", 0x400018A6, SekiroItemCategory.UPGRADE).counts([2]),
-    *SekiroItemData("Lapis Lazuli", 0x40001900, SekiroItemCategory.UPGRADE).counts([2]),
+    *SekiroItemData("Lump of Grave Wax", 0x400018A6, SekiroItemCategory.UPGRADE, filler = True).counts([2]),
+    SekiroItemData("Lapis Lazuli", 0x40001900, SekiroItemCategory.UPGRADE),
+    SekiroItemData("Lapis Lazuli x2", 0x40001900, SekiroItemCategory.UPGRADE, count = 2)
 
 ]
 
@@ -388,11 +418,11 @@ _added_region_locks = [
     SekiroItemData("Senpou Temple Key", 0x400024BE, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
     SekiroItemData("Bell of Dispelling", 0x400024C1, SekiroItemCategory.UNIQUE,
-                   classification=ItemClassification.progression),
+                   classification = ItemClassification.progression),
     SekiroItemData("Ashina Depths Key", 0x400024C0, SekiroItemCategory.UNIQUE,
                    classification = ItemClassification.progression),
     SekiroItemData("Ashina Requisitions Whistle", 0x400024C2, SekiroItemCategory.UNIQUE,
-                   classification=ItemClassification.progression),
+                   classification = ItemClassification.progression),
 ]
 
 _skills_as_pickup = [
@@ -408,7 +438,7 @@ _skills_as_pickup = [
     SekiroItemData("Vault Over", 0x40001909, SekiroItemCategory.SKILLS),
     SekiroItemData("Whirlwind Slash", 0x4000190A, SekiroItemCategory.SKILLS),
     SekiroItemData("Shadowrush", 0x4000190B, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.progression_deprioritized),
+                   classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Suppress Presence", 0x4000190C, SekiroItemCategory.SKILLS),
     SekiroItemData("Suppress Sound", 0x4000190D, SekiroItemCategory.SKILLS),
     SekiroItemData("Shinobi Eyes", 0x4000190E, SekiroItemCategory.SKILLS),
@@ -419,7 +449,7 @@ _skills_as_pickup = [
     SekiroItemData("Fang and Blade", 0x40001913, SekiroItemCategory.SKILLS),
     SekiroItemData("Projected Force", 0x40001914, SekiroItemCategory.SKILLS),
     SekiroItemData("Living Force", 0x40001915, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.progression_deprioritized),
+                   classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Grappling Hook Attack", 0x40001916, SekiroItemCategory.SKILLS,
                    classification = ItemClassification.useful),
     SekiroItemData("Mid-air Prosthetic Tool", 0x40001917, SekiroItemCategory.SKILLS),
@@ -432,19 +462,19 @@ _skills_as_pickup = [
     SekiroItemData("Ichimonji", 0x4000191E, SekiroItemCategory.SKILLS),
     SekiroItemData("Ichimonji: Double", 0x4000191F, SekiroItemCategory.SKILLS),
     SekiroItemData("Ashina Cross", 0x40001920, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.progression_deprioritized),
+                   classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Breath of Nature: Light", 0x40001921, SekiroItemCategory.SKILLS),
     SekiroItemData("Ascending Carp", 0x40001922, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.useful),
+                   classification = ItemClassification.useful),
     SekiroItemData("Descending Carp", 0x40001923, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.useful),
+                   classification = ItemClassification.useful),
     SekiroItemData("Flowing Water", 0x40001924, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.useful),
+                   classification = ItemClassification.useful),
     SekiroItemData("Praying Strikes", 0x40001925, SekiroItemCategory.SKILLS),
     SekiroItemData("Praying Strikes - Exorcism", 0x40001926, SekiroItemCategory.SKILLS),
     SekiroItemData("Senpou Leaping Kicks", 0x40001927, SekiroItemCategory.SKILLS),
     SekiroItemData("High Monk", 0x40001928, SekiroItemCategory.SKILLS,
-                   classification=ItemClassification.progression_deprioritized),
+                   classification = ItemClassification.progression_deprioritized),
     SekiroItemData("Virtuous Deed", 0x40001929, SekiroItemCategory.SKILLS),
     SekiroItemData("Most Virtuous Deed", 0x4000192A, SekiroItemCategory.SKILLS),
     SekiroItemData("Devotion", 0x4000192B, SekiroItemCategory.SKILLS),
@@ -452,6 +482,29 @@ _skills_as_pickup = [
     SekiroItemData("Spiral Cloud Passage", 0x4000192D, SekiroItemCategory.SKILLS),
     SekiroItemData("Empowered Mortal Draw", 0x4000192E, SekiroItemCategory.SKILLS,
                    classification = ItemClassification.useful),
+]
+
+_trap_items = [
+    SekiroItemData("Poison Trap", 0x40000C1C, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "easy"),
+    SekiroItemData("Burn Trap", 0x40000C1D, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "easy"),
+    SekiroItemData("Anti-heal Trap", 0x40000C1E, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "medium", trap_weight = 1.5),
+    SekiroItemData("Shadows Die Once Trap", 0x40000C1F, SekiroItemCategory.TRAPS,
+                   classification = ItemClassification.trap, trap_difficulty = "medium", trap_weight = 1.25),
+    SekiroItemData("Frailty Trap", 0x40000C20, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "medium"),
+    SekiroItemData("Weakness Trap", 0x40000C21, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "hard"),
+    SekiroItemData("Enfeeble Trap", 0x40000C22, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "hard", trap_weight = 0.5 , trap_max_count = 10),
+    SekiroItemData("Woooooooooooo Trap", 0x40000C23, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "easy", trap_weight = 0.4, trap_max_count = 5),
+    SekiroItemData("Broken Sword Trap", 0x40000C24, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "hard"),
+    SekiroItemData("Lightning Trap", 0x40000C25, SekiroItemCategory.TRAPS, classification = ItemClassification.trap,
+                   trap_difficulty = "medium", trap_weight = 1.5),
 ]
 
 item_name_groups: dict[str, set] = {
@@ -465,6 +518,7 @@ item_name_groups: dict[str, set] = {
     "Treasure Carp Scales": set(),
     "Upgrade": set(),
     "Gourd Seeds": set(),
+    "Traps": set(),
 }
 
 
@@ -479,10 +533,11 @@ item_descriptions = {
               "& unique upgrades. Doesn't include Skill Texts or Skills.",
     "Treasure Carp Scales": "Treasure Carp Scales.",
     "Upgrade": "Non-unique materials to upgrade prosthetic tools.",
-    "Miscellaneous": "Generic stackable items, such as sugars, coin purses, mibu balloons, resistance buffs and so on."
+    "Miscellaneous": "Generic stackable items, such as sugars, coin purses, mibu balloons, resistance buffs and so on.",
+    "Traps": "Custom items with mostly negative impact on your gameplay.",
 }
 
-_all_items = _all_items + _added_region_locks + _skills_as_pickup
+_all_items = _all_items + _added_region_locks + _skills_as_pickup + _trap_items
 
 for item_data in _all_items:
     for group_name in item_data.item_groups():
@@ -492,3 +547,4 @@ filler_item_names = [item_data.name for item_data in _all_items if item_data.fil
 item_dictionary = {item_data.name: item_data for item_data in _all_items}
 region_lock_dictionary = {item_data.name: item_data for item_data in _added_region_locks}
 skill_pickup_dictionary = {item_data.name: item_data for item_data in _skills_as_pickup}
+trap_dictionary = {item_data.name: item_data for item_data in _trap_items}

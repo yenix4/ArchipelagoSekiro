@@ -35,6 +35,25 @@ shuffling skills and prosthetic learn trees or even having the skills from the
 esoteric texts be separate item drops. Check out the Template YAML or the Option 
 Builder in the Archipelago Launcher for more.
 
+Reflections of Strength and Gauntlets are not supported and should not be
+entered with the randomizer active.
+
+
+## What are special quirks of the randomizer if I am not familiar with it?
+
+- The first castle invasion starts when you have Mortal Blade, Shelter Stone, 
+and Lotus of the Palace; you have Isshin asked about the Mortal Blade location 
+in the watchtower (talked to him twice); and you are in 
+Senpou Temple/Sunken Valley/Ashina Depths/Hirata.
+- You can get into Ashina Castle after the first invasion even if you can't 
+swim underwater, through the Ashina Reservoir gate.
+- To enter Hirata Estate without the Shinobi Prosthetic, do a running jump, 
+holding forward the whole time, onto the tree branch you could otherwise 
+grapple onto.
+
+Bosses and minibosses are only randomized to arenas where they can reliably 
+be beaten. For Armored Warrior, push him into any object collisions.
+
 ## What's the goal?
 
 There are two options available for the goal, to be selected in the YAML.
@@ -71,6 +90,7 @@ groups] you want to omit. For example, this is the default setting but without
 Shadows Die Twice:
   exclude_locations:
     - Hidden
+    - Drops
 ```
 
 This allows _all_ non-missable locations to have progression items, if you're in
@@ -96,6 +116,7 @@ Shadows Die Twice:
   exclude_locations:
     - Hidden
     - Headless
+    - Drops
     - Miscellaneous
     - Upgrade
 ```
@@ -103,6 +124,22 @@ Shadows Die Twice:
 Using these exclusions will make only around 150 - 200 locations eligible for 
 progression items (exact number depending on chosen options). This will however 
 not reduce your total location count in the log as they are still all generated!
+
+Another option is the `Generic Pickups` location group. This one will exclude 
+all generic loot bags, but will still have prosthetic, gourd seed, prayer bead
+and chest locations randomized. Anything that is dropped by enemies and given or
+ bought from NPCs is also still randomized. A player wishing to only exclude 
+those kind of locations would then do this:
+
+```yaml
+Shadows Die Twice:
+  exclude_locations:
+    - Generic Pickups
+```
+
+The `Generic Pickups` location group is recommended should you wish to use 
+**do_not_randomize** for the excluded_location_behavior in combination with the 
+options that add items such as skills pickups or region locks.
 
 ## Where can I learn more about Sekiro locations?
 

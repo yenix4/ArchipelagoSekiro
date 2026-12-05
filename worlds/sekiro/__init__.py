@@ -28,6 +28,7 @@ from .Items import (
     item_name_groups,
     region_lock_dictionary,
     skill_pickup_dictionary,
+    trap_dictionary,
 )
 from .Locations import (
     SekiroLocation,
@@ -209,6 +210,10 @@ class SekiroWorld(World):
         excluded = self.options.exclude_locations.value
 
         for location in location_table:
+            # Do not create Mushin Esoteric Text location if skill books aren't randomized, as to avoid fill issues.
+            if (location.name == "AC: Mushin Esoteric Text - Tengu after unlocking special technique"
+                and not self.options.replace_esoteric_texts_with_skills):
+                continue
             if self._is_location_available(location):
                 new_location = SekiroLocation(self.player, location, new_region)
                 if (
@@ -258,7 +263,9 @@ class SekiroWorld(World):
     def create_items(self) -> None:
         # Just used to efficiently deduplicate items
         item_set: set[str] = set()
-
+        bait_count: int = 0
+        scales_removed: int = 0
+        scales_to_remove = 3 if self.options.goal_option == 1 else 2
         # Gather all default items on randomized locations
         self.local_itempool = []
         num_required_extra_items = 0
@@ -271,7 +278,22 @@ class SekiroWorld(World):
             if item.skip:
                 num_required_extra_items += 1
             elif not item.unique:
-                self.local_itempool.append(self.create_item(default_item_name))
+                # Precious Bait handling
+                if item.name == "Precious Bait":
+                    if self.options.goal_option == 0 and bait_count < 2:
+                        bait_count += 1
+                        self.local_itempool.append(self.create_item(default_item_name))
+                    else:
+                        num_required_extra_items += 1
+                # Carp Scale handling
+                elif item.name == "Treasure Carp Scale":
+                    if scales_removed < scales_to_remove:
+                        scales_removed += 1
+                        num_required_extra_items += 1
+                    else:
+                        self.local_itempool.append(self.create_item(default_item_name))
+                else:
+                    self.local_itempool.append(self.create_item(default_item_name))
             else:
                 # For unique items, make sure there aren't duplicates in the item set even if there
                 # are multiple in-game locations that provide them.
@@ -283,6 +305,7 @@ class SekiroWorld(World):
                 else:
                     item_set.add(default_item_name)
                     self.local_itempool.append(self.create_item(default_item_name))
+
         injectables = self._create_injectable_items(num_required_extra_items)
         num_required_extra_items -= len(injectables)
         self.local_itempool.extend(injectables)
@@ -310,55 +333,53 @@ class SekiroWorld(World):
             if item.inject
         ]
 
+        # Get available filler
+        pool_items = self.local_itempool
+        removable_filler = [
+            item for item
+            in pool_items
+            if item_dictionary[item.name].filler
+        ]
+
+        # Add Dragon's Tally Board for Shura ending.
+        if self.options.goal_option == 1:
+            all_injectable_items.extend([
+                item for item in item_dictionary.values() if item.name == "Dragon's Tally Board"])
+
         # Add region lock items to the item pool if the option is selected.
         if self.options.additional_region_locks:
             for item in region_lock_dictionary.values():
                 all_injectable_items.append(item)
 
-        # Add skills as actual items if option is selected. Remove comments when implemented!
+        # Add skills as actual items if option is selected.
         if self.options.replace_esoteric_texts_with_skills:
             for item in skill_pickup_dictionary.values():
                 all_injectable_items.append(item)
 
-        # Make skills mandatory as injection.
-        injectable_mandatory = [
-            item for item in all_injectable_items
-            if item.classification & ItemClassification.progression or item.category == 1
-        ]
-        injectable_optional = [
-            item for item in all_injectable_items
-            if item.classification != ItemClassification.progression or not item.category == 1
-        ]
+        # Add traps to pool if they are enabled.
+        if not self.options.trap_difficulty == 0:
+            trap_base = len(removable_filler) + num_required_extra_items - len(all_injectable_items)
+            trap_pool = self.build_trap_pool(trap_base)
+            all_injectable_items.extend(trap_pool)
+
         number_to_inject = min(num_required_extra_items, len(all_injectable_items))
-        items = (
-            self.random.sample(
-                injectable_mandatory,
-                k=min(len(injectable_mandatory), number_to_inject)
+        items = self.random.sample(
+                all_injectable_items,
+                k=min(len(all_injectable_items), number_to_inject)
             )
-            + self.random.sample(
-                injectable_optional,
-                k=max(0, number_to_inject - len(injectable_mandatory))
-            )
-        )
-        if number_to_inject < len(injectable_mandatory):
-            # It's worth considering the possibility of _removing_ unimportant
-            # items from the pool to inject these instead rather than just
-            # making them part of the starting health back
-            pool_items = self.local_itempool
-            removable_filler = [
-                item for item
-                in pool_items
-                if item_dictionary[item.name].filler
-            ]
-            for item in injectable_mandatory:
-                if item in items:
+
+        if number_to_inject < len(all_injectable_items):
+
+            for item in all_injectable_items:
+                if item in items and item.classification != ItemClassification.trap:
                     continue
                 if not removable_filler:
                     raise OptionError(
-                        f"Player {self.player_name} has disabled randomization of excluded locations while enabling the"
-                        f" option for skills being item pickups and / or additional region locks. "
-                        f"Please fix your options by either randomizing or reducing excluded locations. "
-                        f"Alternatively please disable the skills as item pickups / additional region locks options."
+                        f"Player {self.player_name} has disabled randomization of excluded locations while enabling an"
+                        f" option that adds items to the pool."
+                        f" Please fix your options by either randomizing or reducing excluded locations. "
+                        f"Alternatively please disable the skills as item pickups or additional region locks options,"
+                        f" depending on which you enabled."
                     )
                 filler_choice = self.random.choice(removable_filler)
                 self.local_itempool.remove(filler_choice)
@@ -366,6 +387,50 @@ class SekiroWorld(World):
                 items.append(item)
 
         return [self.create_item(item) for item in items]
+
+    def build_trap_pool(self, trap_base: int) -> list[SekiroItemData]:
+
+        # Hard coded configs for now (maybe change in the future?)
+        configs = {
+            1: (0.10, ["medium", "easy"], [0.15, 0.85]),
+            2: (0.15, ["medium", "easy"], [0.70, 0.30]),
+            3: (0.25, ["hard", "medium", "easy"], [0.35, 0.50, 0.15]),
+        }
+
+        trap_ratio, categories, diff_weights = configs[self.options.trap_difficulty.value]
+        total_trap_count = min(int(trap_base * trap_ratio), 100)
+
+        grouped_traps = {"easy": [], "medium": [], "hard": []}
+
+        for item in trap_dictionary.values():
+            grouped_traps[item.trap_difficulty].append(item)
+
+        traps_to_inject: list [SekiroItemData] = []
+        trap_counts: dict[int, int] = {}
+
+        for _ in range(total_trap_count):
+            chosen_diff = self.random.choices(categories, weights = diff_weights, k=1)[0]
+            available_traps = [
+                trap for trap in grouped_traps[chosen_diff]
+                if (
+                    trap.trap_max_count is None
+                    or trap_counts.get(trap.sekiro_code, 0) < trap.trap_max_count
+                )
+            ]
+
+            if not available_traps: continue
+
+            chosen_item = self.random.choices(
+                available_traps,
+                weights = [
+                    trap.trap_weight if trap.trap_weight is not None else 1.0
+                    for trap in available_traps ],
+                k=1)[0]
+
+            traps_to_inject.append(chosen_item)
+            trap_counts[chosen_item.sekiro_code] = trap_counts.get(chosen_item.sekiro_code, 0) + 1
+
+        return traps_to_inject
 
     def create_item(self, item: str | SekiroItemData) -> SekiroItem:
         data = item if isinstance(item, SekiroItemData) else item_dictionary[item]
@@ -400,9 +465,13 @@ class SekiroWorld(World):
             self._fill_local_item("Young Lord's Bell Charm", ["Ashina Outskirts"])
 
         # Keep Mushin location unrandomized unless the item is disabled due to the skills being pickups.
-        if not self.options.replace_esoteric_texts_with_skills:
-            self._fill_local_item("Mushin Esoteric Text", ["Ashina Castle"], lambda location:
-                                  location.name == "AC: Mushin Esoteric Text - Tengu after unlocking special technique")
+        #if not self.options.replace_esoteric_texts_with_skills:
+         #   self._fill_local_item("Mushin Esoteric Text", ["Ashina Castle"], lambda location:
+          #                        location.name == "AC: Mushin Esoteric Text - Tengu after unlocking special technique")
+
+        # Needed for logic, but always has to be here to not mess with the shop slot.
+        self._fill_local_item("Treasure Carp Scale x2", ["Mibu Village"], lambda location:
+                              location.name == "MV: Treasure Carp Scale - Exiled Memorial Mob")
 
     def _fill_local_item(
         self, name: str,
@@ -527,11 +596,19 @@ class SekiroWorld(World):
 
         # Only if full game is selected
         if self.options.goal_option == 0:
-            # Make HE2 dependent on HE1 boss to avoid these locations being missable
+            # Make HE2 dependent on HE1 boss to avoid these locations being missable.
+            # Also depend on first invasion for scaling.
             self._add_entrance_rule("Hirata Estate (Father's Bell Charm)", lambda state: (
                     state.has("Father's Bell Charm", self.player)
                     and self._can_get(state, "HE1: Memory: Lady Butterfly")
+                    and self._can_go_to(state, "Ashina Castle (Interior Ministry)")
             ))
+
+            # Indirect condition to check for access to first invasion before logically requiring Hirata 2
+            self.multiworld.register_indirect_condition(self.get_region("Ashina Castle (Interior Ministry)"),
+                                                        self.get_entrance("Go To Hirata Estate (Father's Bell Charm)"))
+
+
             self._add_entrance_rule("Fountainhead Palace (before underwater progression)", lambda state: (
                     state.has("Aromatic Branch", self.player)
                     and self._can_get(state, "AC/I: Memory: Great Shinobi")
@@ -576,11 +653,6 @@ class SekiroWorld(World):
                                     , lambda state: (
                     self._can_get(state, "AO: Prayer Bead - before lookout building, miniboss drop")
             ))
-        # Make the Headless location require AC access, just to make sure this doesn't lock early with no confetti.
-        if not self.options.randomize_headless or not self.options.enemy_randomizer:
-            self._add_location_rule([
-                "AO: Ako's Spiritfall - headless cave, miniboss drop",
-            ], lambda state: self._can_get(state, "AC: Memory: Genichiro"))
 
         self._add_location_rule([
             "HE1: Memory: Lady Butterfly",
@@ -605,15 +677,6 @@ class SekiroWorld(World):
             ], lambda state: (
                 self._can_get(state, "AC: Memory: Genichiro")
                 and state.has_any(["Shadowrush", "Living Force", "Ashina Cross", "High Monk"], self.player)
-            ))
-        else:
-            # Make this only accessible in mid-game due to skill requirements. (This will contain Mushin anyway..)
-            # Dependent on having Ashina Esoteric Text because Isshin can get stuck on dialogue without it.
-            self._add_location_rule([
-                "AC: Mushin Esoteric Text - Tengu after unlocking special technique"
-            ], lambda state: (
-                self._can_go_to(state, "Ashina Castle (Interior Ministry)")
-                and state.has("Ashina Esoteric Text", self.player)
             ))
 
         # Add access rule for region lock as this is behind the fog wall
@@ -703,19 +766,25 @@ class SekiroWorld(World):
             self._can_get(state, "SVP: Memory: Guardian Ape")
         ))
 
-        self._add_location_rule([
-            "PP: Bestowal Ninjutsu - Guardian Ape's Burrow, boss drop"
-        ], lambda state: (
-                self._can_get(state, "SVP: Memory: Guardian Ape")
-                and state.has("Mortal Blade", self.player)
-        ))
+        # No Mortal Blade needed if enemy rando is enabled.
+        if self.options.randomize_bosses and self.options.enemy_randomizer:
+            self._add_location_rule([
+                "PP: Bestowal Ninjutsu - Guardian Ape's Burrow, boss drop"
+            ], lambda state: (
+                    self._can_get(state, "SVP: Memory: Guardian Ape")
+            ))
+        else:
+            self._add_location_rule([
+                "PP: Bestowal Ninjutsu - Guardian Ape's Burrow, boss drop"
+            ], lambda state: (
+                    self._can_get(state, "SVP: Memory: Guardian Ape")
+                    and state.has("Mortal Blade", self.player)
+            ))
 
         self._add_location_rule([
             "PP: Malcontent's Ring - Guardian Ape's Burrow, miniboss drop"
         ], lambda state: (
                 self._can_get(state, "PP: Bestowal Ninjutsu - Guardian Ape's Burrow, boss drop")
-                and state.has("Slender Finger", self.player)
-                and self._can_go_to(state, "Hidden Forest")
         ))
 
         self._add_location_rule([
@@ -737,13 +806,13 @@ class SekiroWorld(World):
         ))
 
         self._add_location_rule("FP2: Treasure Carp Scale - Feeding Grounds, feed Great Carp once",
-                                lambda state: state.has("Precious Bait", self.player))
+            lambda state: ( state.has("Precious Bait", self.player) or self.has_any_truly_precious_bait(state)
+            ))
 
-        self._add_location_rule(
-            "FP2: Treasure Carp Scale - Feeding Grounds, feed Great Carp twice",
+        self._add_location_rule("FP2: Treasure Carp Scale - Feeding Grounds, feed Great Carp twice",
             lambda state: (
                     self._can_get(state, "FP2: Treasure Carp Scale - Feeding Grounds, feed Great Carp once")
-                    and state.has("Precious Bait", self.player)
+                    and (state.has("Precious Bait", self.player,2) or state.has("Great White Whisker", self.player))
             ))
 
         self._add_location_rule(
@@ -760,10 +829,10 @@ class SekiroWorld(World):
         ], lambda state: state.has("Secret Passage Key", self.player))
 
 
-        # Forbid shops from carrying items with multiple counts (the static randomizer has its own
+        # Forbid shops and offering box from carrying items with multiple counts (the static randomizer has its own
         # logic for choosing how many shop items to sell).
         for location in location_dictionary.values():
-            if location.shop:
+            if location.shop or location.offering_box:
                 self._add_item_rule(
                     location.name,
                     lambda item: (
@@ -771,6 +840,8 @@ class SekiroWorld(World):
                             (item.data.count == 1)
                     )
                 )
+
+        self._add_enemy_item_rules()
 
         # Completion condition depending on selected ending
         if self.options.goal_option == 0:
@@ -806,7 +877,7 @@ class SekiroWorld(World):
             "HE1: Mibu Balloon of Wealth - Audience Chamber, shinobi door",
             "HE1: Mibu Possession Balloon - side path before cave, crouch opening",
             "HE1: Mist Raven's Feathers - three-story pagoda",
-            "HE1: Oil - Audience Chamber, left hallway before shinobi door",
+            "HE1: Oil - Audience Chamber, hallway to shinobi door",
             "HE1: Oil - Main Hall, between well and idol",
             "HE1: Pellet - Audience Chamber, left room",
             "HE1: Pellet - side path before cave",
@@ -820,6 +891,23 @@ class SekiroWorld(World):
 
         for location in sorted(grapple_locations):
             self._add_location_rule(location, lambda state: state.has("Shinobi Prosthetic", self.player))
+
+    def _add_enemy_item_rules(self) -> None:
+        """ Adds rules for enemy/item interactions.
+
+        This includes stuff like Headless requiring Tally Board among other things.
+        Currently only used for non-randomized enemies.
+
+        May in the future support the randomized ones too.
+        """
+
+        # Make the overworld Headless locations require Dragon's Tally Board.
+        if not self.options.randomize_headless or not self.options.enemy_randomizer:
+            self._add_location_rule([
+                "AO: Ako's Spiritfall - headless cave, miniboss drop",
+                "SV: Gokan's Spiritfall - pond cave, miniboss drop",
+                "HF: Gachiin's Spiritfall - sinkhole, miniboss drop"
+            ], "Dragon's Tally Board")
 
     def _add_npc_rules(self) -> None:
         """Adds rules for items accessible via NPC quests.
@@ -848,7 +936,6 @@ class SekiroWorld(World):
             "DT: Valley Apparitions Memo - Fujioka after boss killed in Guardian Ape's Burrow"
         ], lambda state: (
             self._can_get(state, "PP: Bestowal Ninjutsu - Guardian Ape's Burrow, boss drop")
-            and self._can_go_to(state, "Hidden Forest")
         ))
 
         ## Anayama
@@ -879,15 +966,13 @@ class SekiroWorld(World):
         self._add_location_rule([
             "AC: Page's Diary - Kuro",
         ], lambda state: (
-            ( state.has("Shelter Stone", self.player) or state.has("Lotus of the Palace", self.player) )
-            and self._can_get(state, "AC: Immortal Severance Text - Kuro")
+            self._can_go_to(state, "Ashina Castle (Interior Ministry)")
         ))
 
         self._add_location_rule([
             "AC: Okami's Ancient Text - Kuro",
         ], lambda state: (
-            state.has("Shelter Stone", self.player)
-            and self._can_get(state, "AC: Immortal Severance Text - Kuro")
+            self._can_go_to(state, "Ashina Castle (Interior Ministry)")
         ))
 
         self._add_location_rule([
@@ -985,25 +1070,25 @@ class SekiroWorld(World):
         # Make these progressive to make sure they do not place carp scales here blocking the location.
         self._add_location_rule([
             "HE1: Floating Passage Text - Pot Noble Harunaga",
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 8))
+        ], lambda state: self.has_treasure_carp_scales(state, 8))
 
         self._add_location_rule([
             "HE1: Divine Grass - Pot Noble Harunaga"
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 1))
+        ], lambda state: self.has_treasure_carp_scales(state, 1))
 
         self._add_location_rule([
             "HE1: Withered Red Gourd - Pot Noble Harunaga",
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 3))
+        ], lambda state: self.has_treasure_carp_scales(state, 3))
 
         self._add_location_rule([
             "HE1: Mask Fragment: Right - Pot Noble Harunaga",
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 15))
+        ], lambda state: self.has_treasure_carp_scales(state, 15))
 
         self._add_location_rule([
             "HE1: Truly Precious Bait - Pot Noble Harunaga after trading 6 scales",
         ], lambda state: (
             self._can_go_to(state, "Fountainhead Palace (before underwater progression)")
-            and state.has("Treasure Carp Scale", self.player, 6)
+            and self.has_treasure_carp_scales(state, 6)
         ))
 
         self._add_location_rule([
@@ -1019,11 +1104,11 @@ class SekiroWorld(World):
         # Add Carp Scale logic for the shop inventory as we do not randomize prices here. Progressive with Harunaga.
         self._add_location_rule([
             "FP1: Mask Fragment: Left - Pot Noble Koremori",
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 28))
+        ], lambda state: self.has_treasure_carp_scales(state, 28))
 
         self._add_location_rule([
             "FP1: Dragon's Blood Droplet - Pot Noble Koremori"
-        ], lambda state: state.has("Treasure Carp Scale", self.player, 16))
+        ], lambda state: self.has_treasure_carp_scales(state, 16))
 
         self._add_location_rule(
             "FP1: Truly Precious Bait - Pot Noble Koremori after 9 scales",
@@ -1034,7 +1119,8 @@ class SekiroWorld(World):
             lambda state: (
                     self._can_go_to(state, "Fountainhead Palace (underwater progression)")
                     and self._can_get(state, "SVP: Great White Whisker - "
-                                             "Guardian Ape's Watering Hole, after killing Giant Carp")))
+                                             "Guardian Ape's Watering Hole, after killing Giant Carp"))
+                    and self._can_get(state, "FP1: Truly Precious Bait - Pot Noble Koremori after 9 scales"))
 
         ## Blackhat Badger
         self._add_location_rule([
@@ -1071,7 +1157,7 @@ class SekiroWorld(World):
             "MV: Prayer Bead - underwater, pond chest",
             "MV: Precious Bait - underwater, river upstream from Head Priest's house",
             "MV: Red Carp Eyes - underwater, near the end of the pond, Carp drop",
-            "ST: Prayer Bead - underwater, carp pond",
+            "ST: Prayer Bead - underwater, carp pond, statue",
             "ST: Holy Chapter: Infested - underwater, carp pond",
             "SV: Divine Grass - pond cave, behind giant pillar",
             "SV: Gokan's Spiritfall - pond cave, miniboss drop",
@@ -1165,6 +1251,14 @@ class SekiroWorld(World):
                 state.has("Truly Precious Bait (Harunaga)", self.player)
                 or state.has("Truly Precious Bait (Koremori)", self.player)
         )
+
+    def has_treasure_carp_scales(self, state: CollectionState, count: int) -> bool:
+        return (
+            state.count("Treasure Carp Scale", self.player) +
+            state.count("Treasure Carp Scale x2", self.player) * 2 +
+            state.count("Treasure Carp Scale x3", self.player) * 3 +
+            state.count("Treasure Carp Scale x5", self.player) * 5
+        ) >= count
 
     def _add_location_rule(self, location: str | list[str], rule: CollectionRule | str) -> None:
         """Sets a rule for the given location if it that location is randomized.
@@ -1296,6 +1390,7 @@ class SekiroWorld(World):
                 "simple_early_minibosses": self.options.simple_early_minibosses.value,
                 "scale_enemies": self.options.scale_enemies.value,
                 "carpsanity": self.options.carpsanity.value,
+                "trap_difficulty": self.options.trap_difficulty.value,
                 # These would be needed to get UT yamlless, but do_not_randomize is still bad either way..
                 #"exclude_locations": self.options.exclude_locations.value,
                 #"excluded_location_behavior": self.options.excluded_location_behavior.value,
@@ -1317,7 +1412,7 @@ class SekiroWorld(World):
             # This is checked by the static randomizer, which will surface an
             # error to the user if its version doesn't fall into the allowed
             # range.
-            "versions": ">=1.0.1 <1.1.0",
+            "versions": ">=1.1.0 <1.2.0",
         }
 
         return slot_data
